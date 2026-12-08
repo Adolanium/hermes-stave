@@ -137,7 +137,8 @@ function rangeBoxes(boxes, from, to) {
 
 const RENDER_OPTIONS = (width, tablature) => ({
   add_classes: true,
-  staffwidth: Math.max(520, width - 40),
+  // The floor only guards a page caught mid-layout; narrow panes engrave to their width so no bar is clipped.
+  staffwidth: Math.max(300, width - 40),
   paddingtop: 52,
   // A TAB staff's lowest string carries fret numbers centred on its line; leave room for them.
   paddingbottom: tablature ? 26 : 10,

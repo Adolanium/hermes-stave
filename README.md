@@ -61,7 +61,7 @@ Press play or Space. Each instrument plays with its own sampled voice: music box
 ### V. *Rubato* · you change it
 
 <p align="center">
-  <img src="docs/images/revise.png" alt="A bar boxed in blue pencil with Hermes's note in the margin describing what it changed" width="100%">
+  <img src="docs/images/revise.png" alt="A fanfare for trumpet, horn and cello with one bar selected, ready for a request, and Hermes's pencil note in the margin" width="100%">
 </p>
 
 Click a bar, drag across several, or Shift-click, then say what you want: *sadder*, *end on a long note*, *simpler bass*, *more like a question*. Hermes rewrites only those bars, boxes them in pencil, and writes what it changed in the margin. With nothing selected, a request applies to the whole piece: *slower*, *on strings*, *in A minor*, *make it longer*.
@@ -93,9 +93,9 @@ Stave is a Hermes Desktop plugin.
 hermes plugins install https://github.com/Adolanium/hermes-stave
 ```
 
-Enable **Stave** in Capabilities → Plugins. It appears in the sidebar and as *Open Stave* in the command palette (⌘K).
+Enable **Stave** in Hermes Market → Plugins (Capabilities → Plugins in the classic interface). It appears in the sidebar and as *Open Stave* in the command palette (⌘K).
 
-**Which model writes the music.** Stave registers its own task, **Stave composer**, in Settings → Models. With nothing set there, Hermes uses your main model. A fast model keeps writing and edits quick; a stronger one writes better melodies.
+**Which model writes the music.** Stave registers its own task, **Stave composer**: in the redesigned app it is on your agent’s page under AI model → More settings → Advanced → Auxiliary models; in the classic interface it is in Settings → Models. With nothing set there, Hermes uses your main model. A fast model keeps writing and edits quick; a stronger one writes better melodies.
 
 **How it stays quick.** On a fast model a whole piece arrives in about five seconds and a bar edit in about one. Stave composer runs with reasoning off by default: the page's own checker catches any bar that does not add up and has Hermes repair it, so hidden thinking adds wait without adding safety. Every new section is written at the same time straight after the plan, a returning section (the second *A* of *A B A*) reuses the bars already written, and an edit sends only the bars around your selection. If a section fails, Stave asks once more; if it still fails, the bars already written are kept. To let the model think, set `auxiliary.stave.reasoning_effort` (for example `low`) in your Hermes config.
 

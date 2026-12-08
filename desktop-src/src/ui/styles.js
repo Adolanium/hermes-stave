@@ -129,10 +129,10 @@ export const CSS = `
 .st-plan .st-note{font-size:21px}
 .st-plan small{font-size:14px;opacity:.65;margin-left:4px}
 .st-empty>.st-ask{width:min(820px,100%)}
-.st-empty{min-height:100%;display:grid;align-content:center;justify-items:center;gap:30px;padding:40px 0 60px}
+.st-empty{min-height:100%;display:grid;grid-template-columns:minmax(0,1fr);align-content:center;justify-items:center;gap:30px;padding:40px 0 60px}
 .st-empty h2{font-family:'Stave Bodoni',serif;font-style:italic;font-weight:500;font-size:clamp(28px,3.4vw,44px);letter-spacing:-.02em;margin:0;text-align:center}
 .st-empty-staff{position:relative;width:min(980px,100%)}
-.st-chips{display:flex;flex-wrap:wrap;justify-content:center;gap:10px 22px;max-width:820px}
+.st-chips{display:flex;flex-wrap:wrap;justify-content:center;gap:10px 22px;max-width:min(820px,100%)}
 .st-chip{font-family:'Stave Pencil',cursive;font-size:17px;color:var(--st-ink-2);background:none;border:0;padding:2px 2px;cursor:pointer;position:relative;transition:color .15s}
 .st-chip:hover{color:var(--st-pencil)}
 .st-chip::after{content:'';position:absolute;left:0;right:0;bottom:0;height:1.5px;background:currentColor;transform:scaleX(0);transform-origin:left;transition:transform .3s var(--st-ease)}
@@ -197,6 +197,12 @@ export const CSS = `
   .st-tools{flex:1;justify-content:flex-start}
   .st-transport{margin-left:auto}
   .st-hint{display:none}
+}
+/* A narrow column cannot hold the tools and the transport on one line: the transport takes its own. */
+@container stave (max-width:500px){
+  .st-tools{flex-wrap:wrap;row-gap:12px}
+  .st-transport{flex-basis:100%;margin-left:0;padding-left:0;border-left:0}
+  .st-tempo{margin-left:auto}
 }
 @media (prefers-reduced-motion:reduce){
   .st-score svg .st-slither,.st-ghost svg .st-slither,.st-note,.st-ghost svg{animation:none!important;opacity:1;clip-path:none}
