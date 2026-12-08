@@ -1,7 +1,8 @@
 // The Stave page: one score, Hermes in its margins, playback at the top, the ask field at the foot.
 import abcjs from 'abcjs'
-import { icons, Popover, PopoverContent, PopoverTrigger, writeClipboardText } from '@hermes/plugin-sdk'
+import { icons, Popover, PopoverContent, PopoverTrigger, usePluginI18n, writeClipboardText } from '@hermes/plugin-sdk'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { tr } from '../i18n.js'
 import { changeBars, compose, reshape } from '../music/compose.js'
 import { instrumentOf, restoreVersion, tablatureFor, toAbc, withVersion } from '../music/model.js'
 import { makeAsk } from './ask.js'
@@ -505,7 +506,8 @@ function canUndo(piece) {
 
 function friendly(e) {
   const m = String(e?.message || e || 'Something went wrong')
-  if (/no provider|not configured/i.test(m)) return 'Hermes has no model configured for this. Pick one in Settings, then try again.'
+  // Hermes says "No LLM provider configured for task=stave … Run: hermes setup"; point at the app instead.
+  if (/no (llm )?provider|not configured/i.test(m)) return tr('noModel')
   if (/timed? ?out|timeout/i.test(m)) return 'Hermes took too long on that step. Try again, or ask for a shorter piece.'
   if (/JSON/.test(m)) return 'Hermes answered in a shape Stave could not read. Try again.'
   return m.length > 160 ? `${m.slice(0, 160)}…` : m
@@ -550,7 +552,7 @@ function PiecesMenu({ pieces, current, disabled, onOpen, onNew, onDelete }) {
           <icons.NotebookTabs size={16} /> <span className="st-label">Pieces</span>
         </button>
       </PopoverTrigger>
-      <PopoverContent align="end" className="st-menu">
+      <PopoverContent align="start" className="st-menu">
         <div className="st-menu-head">
           <span>{pieces.length ? `${pieces.length} piece${pieces.length === 1 ? '' : 's'}` : 'No pieces yet'}</span>
           <button type="button" className="st-iconbtn" onClick={() => { onNew(); setOpen(false) }}><icons.Plus size={14} /> New piece</button>
@@ -571,6 +573,7 @@ function PiecesMenu({ pieces, current, disabled, onOpen, onNew, onDelete }) {
 const PrintIcon = icons.Printer || icons.FileText
 
 function ExportMenu({ piece, player, abc, onError }) {
+  const t = usePluginI18n('stave')
   const [open, setOpen] = useState(false)
   const ready = Boolean(piece && abc)
   const run = fn => async () => {
@@ -582,7 +585,7 @@ function ExportMenu({ piece, player, abc, onError }) {
       <PopoverTrigger asChild>
         <button type="button" className="st-iconbtn" aria-label="Export and settings"><icons.Download size={16} /></button>
       </PopoverTrigger>
-      <PopoverContent align="end" className="st-menu" style={{ width: 280 }}>
+      <PopoverContent align="start" className="st-menu" style={{ width: 280 }}>
         <button type="button" className="st-menu-item" disabled={!ready} onClick={run(async () => {
           const visual = player.visual || abcjs.renderAbc('*', abc)[0]
           download(fileName(piece, 'mid'), new Blob([midiBytes(visual)], { type: 'audio/midi' }))
@@ -603,7 +606,7 @@ function ExportMenu({ piece, player, abc, onError }) {
           download(fileName(piece, 'abc'), new Blob([abc], { type: 'text/vnd.abc' }))
         })}><icons.FileText size={16} /> ABC notation<small>plain text</small></button>
         <button type="button" className="st-menu-item" disabled={!ready} onClick={run(async () => { await writeClipboardText(abc) })}><icons.Copy size={16} /> Copy ABC</button>
-        <div className="st-menu-note">The model that writes the music is <b>Stave composer</b> in Settings ▸ Models. A fast model keeps edits quick.</div>
+        <div className="st-menu-note">The model that writes the music is <b>Stave composer</b> {t('modelNoteWhere')}</div>
       </PopoverContent>
     </Popover>
   )
@@ -618,7 +621,7 @@ function EmptyStaff({ planning, piece, writing, draft, setDraft, onSubmit, onPic
     const el = staffRef.current
     if (!el) return
     const draw = () => {
-      abcjs.renderAbc(el, GHOST, { add_classes: true, staffwidth: Math.max(480, el.clientWidth - 30), paddingtop: 0, paddingbottom: 0, paddingleft: 0, paddingright: 0, format: { gchordfont: 'Georgia 14 bold' } })
+      abcjs.renderAbc(el, GHOST, { add_classes: true, staffwidth: Math.max(280, el.clientWidth - 30), paddingtop: 0, paddingbottom: 0, paddingleft: 0, paddingright: 0, format: { gchordfont: 'Georgia 14 bold' } })
       if (reduceMotion()) return
       // Each note swims in as the pencil's sweep passes its x position.
       const svgBox = el.querySelector('svg')?.getBoundingClientRect()
