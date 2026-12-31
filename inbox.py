@@ -5,23 +5,34 @@ acknowledges them, which removes the file."""
 from __future__ import annotations
 
 import json
-import os
 import re
 from pathlib import Path
 
 _ID = re.compile(r"^h[0-9a-f]{12}$")
 _MAX = 50
 
+_root: Path | None = None
+
+
+def use_data_dir(path: Path) -> None:
+    """Set the data folder when Hermes starts the plugin (``__init__.py``). Hermes loads a copy of this
+    package for each profile, so one folder per copy keeps their data apart. The page's backend is not
+    started that way: dashboard/plugin_api.py passes the folder in with every request."""
+    global _root
+    _root = path
+
+
+def make_data_dir(path: Path) -> Path:
+    # Not parents=True: that could bring back the home of a profile deleted while Hermes runs.
+    path.parent.mkdir(exist_ok=True)
+    path.mkdir(exist_ok=True)
+    return path
+
 
 def _data_dir() -> Path:
-    try:
-        from plugins.plugin_storage import plugin_data_dir
-        return plugin_data_dir("stave")
-    except Exception:
-        home = Path(os.environ.get("HERMES_HOME") or Path.home() / ".hermes")
-        path = home / "plugin-data" / "stave"
-        path.mkdir(parents=True, exist_ok=True)
-        return path
+    if _root is None:
+        raise RuntimeError("use_data_dir() has not been called")
+    return make_data_dir(_root)
 
 
 class Inbox:

@@ -87,7 +87,7 @@ Every change keeps a snapshot. Undo with the arrow or ⌘Z / Ctrl+Z and you are 
 
 ## Rehearsal
 
-Stave is a Hermes Desktop plugin.
+Stave is a Hermes Desktop plugin. It needs Hermes 1.1.0 or newer.
 
 ```bash
 hermes plugins install https://github.com/Adolanium/hermes-stave
