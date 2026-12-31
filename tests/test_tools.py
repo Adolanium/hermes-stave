@@ -3,11 +3,13 @@ stave_open must refuse broken music and deliver clean music to the inbox."""
 
 import importlib.util
 import json
+import shutil
 import sys
 from fractions import Fraction
 from pathlib import Path
 
 import pytest
+from hermes_sdk.testing import TestHost
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -22,7 +24,7 @@ def _package():
     return sys.modules[name]
 
 
-pkg = _package()
+plugin = _package().plugin
 from hermes_stave_under_test import abc_check, inbox, tools  # noqa: E402
 
 VOICES = [{"id": "V1", "instrument": "flute", "clef": "treble"}, {"id": "V2", "instrument": "cello", "clef": "bass"}]
@@ -100,16 +102,11 @@ def test_check_tool_reports_ok():
     assert json.loads(tools.stave_check(piece([{"V1": "A8", "V2": "C,8"}]))) == {"ok": True, "bars": 1, "voices": 2}
 
 
-def test_register_wires_tools_skill_and_task():
-    calls = []
-
-    class Ctx:
-        def register_tool(self, **kw): calls.append(("tool", kw["name"]))
-        def register_skill(self, name, path, description=""): calls.append(("skill", name, Path(path).exists()))
-        def register_auxiliary_task(self, key, **kw): calls.append(("task", key, kw.get("defaults")))
-
-    pkg.register(Ctx())
-    assert calls == [("tool", "stave_check"), ("tool", "stave_open"), ("skill", "compose", True), ("task", "stave", {"reasoning_effort": "none"})]
+def test_the_plugin_declares_its_tools_skill_and_task():
+    assert [(tool.name, tool.toolset) for tool in plugin.tools] == [("stave_check", "stave"), ("stave_open", "stave")]
+    skill, task = plugin.extensions
+    assert skill.name == "compose" and skill.resolve(ROOT).exists()
+    assert task.name == "stave" and task.defaults == {"reasoning_effort": "none"}
 
 
 def test_a_returning_section_must_bring_its_bars_back():
@@ -188,3 +185,106 @@ def test_courtesy_accidentals_like_the_page():
     assert abc_check.courtesy_accidentals("[=CEG]4 [EGc]4", "D") == "[=CEG]4 [EG^c]4"
     assert abc_check.courtesy_accidentals("^c2 C2 c2 C2", "C") == "^c2 =C2 ^c2 =C2"
     assert abc_check.courtesy_accidentals("c2 C2 ^G2 ^g2", "D") == "c2 C2 ^G2 ^g2"
+
+
+# --- the plugin inside Hermes ---------------------------------------------------------------------
+
+
+def test_the_model_is_offered_the_tools_as_written():
+    published = {tool.name: tool.schema for tool in plugin.tools}
+    assert published == {s["name"]: {"description": s["description"], "parameters": s["parameters"]} for s in (tools.CHECK_SCHEMA, tools.OPEN_SCHEMA)}
+
+
+def test_the_voices_of_a_bar_reach_the_inbox_whichever_way_they_are_written():
+    """The schema of a bar names only its section: V1 and V2 are keys it does not mention."""
+    notes = {"V1": '"C"E2 G2 c2 G2', "V2": "C,4 G,,4"}
+    flat = piece([notes])
+    nested = {**flat, "bars": [{"section": "A", "notes": notes}]}
+    text = {key: json.dumps(value) if isinstance(value, list) else str(value) for key, value in flat.items()}
+    with TestHost(plugin, plugin_id="stave") as host:
+        for sent in (flat, nested, text):
+            assert json.loads(host.call_tool("stave_check", sent)) == {"ok": True, "bars": 1, "voices": 2}
+            assert json.loads(host.call_tool("stave_open", sent))["opened"] is True
+        short = json.loads(host.call_tool("stave_check", piece([{"V1": "c3 B A2", "V2": "C,8"}])))
+        assert [(p["bar"], p["voice"]) for p in short["problems"]] == [(1, "V1")]
+        entries = inbox.Inbox(host.services.data_dir).list()
+    assert [entry["bars"][0]["notes"] for entry in entries] == [notes] * 3
+    assert [entry["tempo"] for entry in entries] == [120] * 3
+
+
+def test_the_tool_never_falls_back_to_another_folder(tmp_path, monkeypatch):
+    clean = piece([{"V1": "A8", "V2": "C,8"}])
+    monkeypatch.setattr(inbox, "_root", None)
+    with pytest.raises(RuntimeError):
+        tools.stave_open(clean)
+    gone = tmp_path / "deleted-profile"
+    inbox.use_data_dir(gone / "plugin-data" / "stave")
+    with pytest.raises(FileNotFoundError):
+        tools.stave_open(clean)
+    assert not gone.exists()
+
+
+def _page(folder=ROOT / "dashboard"):
+    """The page's backend as Hermes loads it: on its own, without starting the plugin."""
+    spec = importlib.util.spec_from_file_location("hermes_stave_page_under_test", folder / "plugin_api.py")
+    page = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(page)
+    return page
+
+
+@pytest.fixture
+def profiles(tmp_path, monkeypatch):
+    """One Hermes process with the plugin switched on in two profiles: their homes, and a way to work as one."""
+    # `python -m pytest` puts this repository first, where tools.py would hide Hermes' own package `tools`.
+    monkeypatch.setattr(sys, "path", [entry for entry in sys.path if Path(entry).resolve() != ROOT])
+    from agent.runtime_scope import bind_state, scope_for_profile
+    from hermes_cli.plugins import get_plugin_manager
+
+    def in_profile(home, work, *args, **kwargs):
+        with bind_state(scope_for_profile(home)):
+            return work(*args, **kwargs)
+
+    homes = tmp_path / "hermes", tmp_path / "hermes" / "profiles" / "work"
+    monkeypatch.setenv("HERMES_HOME", str(homes[0]))
+    for home in homes:
+        shutil.copytree(ROOT, home / "plugins" / "stave", ignore=shutil.ignore_patterns(".git", "desktop*", "docs", "tests"))
+        (home / "config.yaml").write_text("plugins:\n  enabled: [stave]\n")
+        in_profile(home, lambda: get_plugin_manager().discover_and_load())
+    return homes, in_profile
+
+
+def test_two_profiles_in_one_process_keep_their_own_inbox(profiles):
+    """One Hermes process can serve several profiles."""
+    from tools.registry import registry
+
+    (first, second), in_profile = profiles
+    for home in (first, second, first):
+        opened = {**piece([{"V1": "A8", "V2": "C,8"}]), "title": home.name}
+        assert json.loads(in_profile(home, registry.dispatch, "stave_open", opened))["opened"] is True
+    folders = [home / "plugin-data" / "stave" for home in (first, second)]
+    assert [[entry["title"] for entry in inbox.Inbox(folder).list()] for folder in folders] == [["hermes", "hermes"], ["work"]]
+
+
+def test_hermes_serves_the_page_from_the_profile_that_asks(profiles):
+    from fastapi import HTTPException
+    from hermes_cli.plugin_events import dashboard_router
+    from hermes_cli.plugin_sdk.dashboard import LocalDashboard
+
+    homes, in_profile = profiles
+    for home in homes:
+        folder = home / "plugins" / "stave" / "dashboard"
+        page = _page(folder)
+        dashboard_router(page, "stave", LocalDashboard("stave", folder))
+        assert in_profile(home, page.inbox)["pieces"] == []
+        inbox.Inbox(home / "plugin-data" / "stave").put({"id": "h0123456789ab"})
+        assert in_profile(home, page.inbox)["pieces"] == [{"id": "h0123456789ab"}]
+        # Switched off in that profile.
+        (home / "config.yaml").write_text("plugins:\n  enabled: []\n")
+        with pytest.raises(HTTPException, match="not active in this profile") as refused:
+            in_profile(home, page.inbox)
+        assert refused.value.status_code == 404
+
+
+def test_the_page_runs_the_files_of_an_update():
+    """Hermes runs plugin_api.py again after an update, in the same process."""
+    assert _page()._inbox_module is not _page()._inbox_module

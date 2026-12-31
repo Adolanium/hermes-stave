@@ -11,8 +11,11 @@ import json
 import time
 import uuid
 
+from hermes_sdk import Plugin
+
 from .abc_check import FRETTED, INSTRUMENTS, check_piece, clef_for, courtesy_accidentals, drop_key_accidentals, fold_into_range
 from .inbox import Inbox
+from .sdk_tools import declare
 
 TOOLSET = "stave"
 
@@ -128,7 +131,6 @@ def stave_open(args: dict, **_kw) -> str:
                        "where": "the Stave page in Hermes Desktop (sidebar: Stave)"})
 
 
-def register_tools(ctx) -> None:
+def declare_tools(plugin: Plugin) -> None:
     for schema, handler, emoji in ((CHECK_SCHEMA, stave_check, "🎼"), (OPEN_SCHEMA, stave_open, "🎵")):
-        ctx.register_tool(name=schema["name"], toolset=TOOLSET, schema=schema, handler=handler,
-                          description=schema["description"], emoji=emoji)
+        declare(plugin, schema, handler, toolset=TOOLSET, emoji=emoji)
